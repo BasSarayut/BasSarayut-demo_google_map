@@ -5,63 +5,40 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:location/location.dart' as loc;
 import '../services/location_service.dart';
+import '../models/map_state.dart';
+
+import '../services/local_storage_service.dart';
 
 final locationServiceProvider = Provider<LocationService>((ref) {
   return LocationService();
 });
 
+final localStorageServiceProvider = Provider<LocalStorageService>((ref) {
+  return LocalStorageService();
+});
+
 final mapViewModelProvider =
     StateNotifierProvider<MapViewModel, MapState>((ref) {
   final locationService = ref.watch(locationServiceProvider);
-  return MapViewModel(locationService);
+  final localStorageService = ref.watch(localStorageServiceProvider);
+  return MapViewModel(locationService, localStorageService);
 });
-
-class MapState {
-  final LatLng? currentLocation;
-  final LatLng? selectedLocation;
-  final String? selectedAddress;
-  final Set<Marker> markers;
-  final bool isLoading;
-  final String? errorMessage;
-  final MapType mapType;
-
-  MapState({
-    this.currentLocation,
-    this.selectedLocation,
-    this.selectedAddress,
-    this.markers = const {},
-    this.isLoading = false,
-    this.errorMessage,
-    this.mapType = MapType.normal,
-  });
-
-  MapState copyWith({
-    LatLng? currentLocation,
-    LatLng? selectedLocation,
-    String? selectedAddress,
-    Set<Marker>? markers,
-    bool? isLoading,
-    String? errorMessage,
-    MapType? mapType,
-  }) {
-    return MapState(
-      currentLocation: currentLocation ?? this.currentLocation,
-      selectedLocation: selectedLocation ?? this.selectedLocation,
-      selectedAddress: selectedAddress ?? this.selectedAddress,
-      markers: markers ?? this.markers,
-      isLoading: isLoading ?? this.isLoading,
-      errorMessage: errorMessage,
-      mapType: mapType ?? this.mapType,
-    );
-  }
-}
 
 class MapViewModel extends StateNotifier<MapState> {
   final LocationService _locationService;
+  final LocalStorageService _localStorageService; // Add this
   GoogleMapController? _mapController;
   Timer? _debounceTimer;
 
-  MapViewModel(this._locationService) : super(MapState());
+  MapViewModel(this._locationService, this._localStorageService)
+      : super(MapState()) {
+    _loadRecentSearches();
+  }
+
+  Future<void> _loadRecentSearches() async {
+    final recent = await _localStorageService.loadRecentSearches();
+    state = state.copyWith(recentSearches: recent);
+  }
 
   void setMapController(GoogleMapController controller) {
     _mapController = controller;
@@ -84,10 +61,11 @@ class MapViewModel extends StateNotifier<MapState> {
         state = state.copyWith(
           currentLocation: newLocation,
           isLoading: false,
+          currentZoom: 15.0, // Default initial zoom
         );
 
         // Setup initial view
-        _animateCamera(newLocation);
+        _animateCamera(newLocation, zoom: 15.0);
       } else {
         state = state.copyWith(
             isLoading: false, errorMessage: "Location unavailable");
@@ -99,20 +77,56 @@ class MapViewModel extends StateNotifier<MapState> {
     }
   }
 
-  Future<void> selectLocation(LatLng position) async {
+  void onCameraMove(CameraPosition position) {
+    state = state.copyWith(currentZoom: position.zoom);
+  }
+
+  Future<void> selectLocation(LatLng position, {double? zoomLevel}) async {
     _updateSelectedLocation(position);
+
+    // Smart Zoom: Use provided zoom, or keep current zoom
+    final double targetZoom = zoomLevel ?? state.currentZoom;
+    _animateCamera(position, zoom: targetZoom);
 
     // Debounce address fetching
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 800), () async {
       await _fetchAddress(position);
+      // Save to history after address is fetched
+      if (state.selectedAddress != null) {
+        _addToHistory(MapSearchResult(
+          locationName: state.selectedPlaceName ?? "Selected Location",
+          address: state.selectedAddress!,
+          position: position,
+        ));
+      }
     });
+  }
+
+  Future<void> _addToHistory(MapSearchResult item) async {
+    final List<MapSearchResult> updatedList = List.from(state.recentSearches);
+
+    // Remove duplicates based on position (simple check)
+    updatedList.removeWhere((element) =>
+        element.position.latitude == item.position.latitude &&
+        element.position.longitude == item.position.longitude);
+
+    // Add to top
+    updatedList.insert(0, item);
+
+    // Limit to 10
+    if (updatedList.length > 10) {
+      updatedList.removeLast();
+    }
+
+    state = state.copyWith(recentSearches: updatedList);
+    await _localStorageService.saveRecentSearches(updatedList);
   }
 
   Future<void> useCurrentLocation() async {
     if (state.currentLocation != null) {
       _updateSelectedLocation(state.currentLocation!);
-      _animateCamera(state.currentLocation!);
+      _animateCamera(state.currentLocation!, zoom: 15.0);
       await _fetchAddress(state.currentLocation!);
     } else {
       state = state.copyWith(errorMessage: "Current location not found");
@@ -123,19 +137,12 @@ class MapViewModel extends StateNotifier<MapState> {
     final Marker newMarker = Marker(
       markerId: const MarkerId('selected_location'),
       position: position,
-      // infoWindow: InfoWindow(
-      //   title: 'Selected Location',
-      //   snippet: '${position.latitude}, ${position.longitude}',
-      //   onTap: () {
-      //     _addToLog(
-      //         "Selected Location: ${position.latitude}, ${position.longitude}");
-      //   },
-      // ),
     );
 
     state = state.copyWith(
       selectedLocation: position,
       selectedAddress: null, // Reset address while fetching
+      selectedPlaceName: null, // Reset place name
       markers: {newMarker},
     );
 
@@ -148,40 +155,22 @@ class MapViewModel extends StateNotifier<MapState> {
           position.latitude, position.longitude);
 
       if (placemark != null) {
-        // Construct address with Thai format in mind (Sub-district, District, Province, Zip)
-        final components = <String>[];
+        final address = _locationService.formatAddress(placemark);
 
-        if (placemark.street != null && placemark.street!.isNotEmpty) {
-          components.add(placemark.street!);
-        }
-        if (placemark.subLocality != null &&
-            placemark.subLocality!.isNotEmpty) {
-          components.add(placemark.subLocality!); // Tambon
-        }
-        if (placemark.locality != null && placemark.locality!.isNotEmpty) {
-          components.add(placemark.locality!); // Amphoe
-        }
-        if (placemark.subAdministrativeArea != null &&
-            placemark.subAdministrativeArea!.isNotEmpty) {
-          // sometimes this contains additional district info
-          if (!components.contains(placemark.subAdministrativeArea)) {
-            components.add(placemark.subAdministrativeArea!);
-          }
-        }
-        if (placemark.administrativeArea != null &&
-            placemark.administrativeArea!.isNotEmpty) {
-          components.add(placemark.administrativeArea!); // Province
-        }
-        if (placemark.postalCode != null && placemark.postalCode!.isNotEmpty) {
-          components.add(placemark.postalCode!); // Postal Code
-        }
-        if (placemark.country != null && placemark.country!.isNotEmpty) {
-          components.add(placemark.country!);
+        // Extract place name
+        String? placeName;
+        if (placemark.name != null &&
+            placemark.name!.isNotEmpty &&
+            placemark.name != placemark.street) {
+          placeName = placemark.name;
+        } else if (placemark.street != null && placemark.street!.isNotEmpty) {
+          placeName = placemark.street;
+        } else {
+          placeName = "Selected Location";
         }
 
-        final address = components.join(', ');
-
-        state = state.copyWith(selectedAddress: address);
+        state = state.copyWith(
+            selectedAddress: address, selectedPlaceName: placeName);
         _addToLog("Address found: $address");
       } else {
         state = state.copyWith(selectedAddress: "Address not found");
@@ -194,15 +183,45 @@ class MapViewModel extends StateNotifier<MapState> {
 
   Future<void> searchLocation(String query) async {
     _addToLog("Searching for: $query");
-    state = state.copyWith(isLoading: true);
+    state = state.copyWith(isLoading: true, searchResults: []);
 
     try {
-      final geo.Location? location =
+      final List<geo.Location> locations =
           await _locationService.searchLocation(query);
-      if (location != null) {
-        final LatLng position = LatLng(location.latitude, location.longitude);
-        await selectLocation(position);
-        _animateCamera(position);
+
+      if (locations.isNotEmpty) {
+        final List<MapSearchResult> results = [];
+
+        for (final location in locations) {
+          try {
+            final geo.Placemark? placemark = await _locationService
+                .getPlaceMark(location.latitude, location.longitude);
+
+            String name = query; // Default to query if no specific name found
+            String address = "";
+
+            if (placemark != null) {
+              address = _locationService.formatAddress(placemark);
+              // Try to find a better name from placemark
+              if (placemark.name != null && placemark.name!.isNotEmpty) {
+                name = placemark.name!;
+              } else if (placemark.street != null &&
+                  placemark.street!.isNotEmpty) {
+                name = placemark.street!;
+              }
+            }
+
+            results.add(MapSearchResult(
+              locationName: name,
+              address: address,
+              position: LatLng(location.latitude, location.longitude),
+            ));
+          } catch (e) {
+            debugPrint("Error processing location result: $e");
+          }
+        }
+
+        state = state.copyWith(searchResults: results);
       } else {
         state = state.copyWith(errorMessage: "Location not found");
       }
@@ -213,15 +232,19 @@ class MapViewModel extends StateNotifier<MapState> {
     }
   }
 
-  void _animateCamera(LatLng target) {
+  void _animateCamera(LatLng target, {double zoom = 15.0}) {
     _mapController?.animateCamera(
       CameraUpdate.newCameraPosition(
         CameraPosition(
           target: target,
-          zoom: 15,
+          zoom: zoom,
         ),
       ),
     );
+  }
+
+  void clearSearchResults() {
+    state = state.copyWith(searchResults: []);
   }
 
   void _addToLog(String log) {

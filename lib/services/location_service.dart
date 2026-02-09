@@ -54,16 +54,49 @@ class LocationService {
     return null;
   }
 
-  Future<Location?> searchLocation(String query) async {
+  Future<List<Location>> searchLocation(String query) async {
     try {
       await setLocaleIdentifier('th_TH');
-      List<Location> locations = await locationFromAddress(query);
-      if (locations.isNotEmpty) {
-        return locations.first;
-      }
+      // Append Thailand to context to help with local results
+      final String searchQuery = "$query Thailand";
+      List<Location> locations = await locationFromAddress(searchQuery);
+      return locations;
     } catch (e) {
       debugPrint("Search error: $e");
     }
-    return null;
+    return [];
+  }
+
+  String formatAddress(Placemark placemark) {
+    final components = <String>[];
+
+    if (placemark.street != null && placemark.street!.isNotEmpty) {
+      components.add(placemark.street!);
+    }
+    if (placemark.subLocality != null && placemark.subLocality!.isNotEmpty) {
+      components.add(placemark.subLocality!); // Tambon
+    }
+    if (placemark.locality != null && placemark.locality!.isNotEmpty) {
+      components.add(placemark.locality!); // Amphoe
+    }
+    if (placemark.subAdministrativeArea != null &&
+        placemark.subAdministrativeArea!.isNotEmpty) {
+      // Avoid duplication if subAdministrativeArea is same as locality or province
+      if (!components.contains(placemark.subAdministrativeArea)) {
+        components.add(placemark.subAdministrativeArea!);
+      }
+    }
+    if (placemark.administrativeArea != null &&
+        placemark.administrativeArea!.isNotEmpty) {
+      components.add(placemark.administrativeArea!); // Province
+    }
+    if (placemark.postalCode != null && placemark.postalCode!.isNotEmpty) {
+      components.add(placemark.postalCode!); // Postal Code
+    }
+    if (placemark.country != null && placemark.country!.isNotEmpty) {
+      components.add(placemark.country!);
+    }
+
+    return components.join(', ');
   }
 }

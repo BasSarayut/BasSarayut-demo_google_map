@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../view_models/map_view_model.dart';
+import '../models/map_state.dart';
+import 'search_screen.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
   const MapScreen({super.key});
@@ -121,6 +123,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       onMapCreated: (GoogleMapController controller) {
         viewModel.setMapController(controller);
       },
+      onCameraMove: viewModel.onCameraMove,
       onTap: (LatLng position) {
         viewModel.selectLocation(position);
       },
@@ -252,17 +255,29 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               ),
               const SizedBox(height: 12),
               if (mapState.selectedLocation != null) ...[
-                if (mapState.selectedAddress != null)
+                if (mapState.selectedAddress != null) ...[
+                  if (mapState.selectedPlaceName != null &&
+                      mapState.selectedPlaceName != mapState.selectedAddress)
+                    Text(
+                      mapState.selectedPlaceName!,
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black87,
+                              ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  const SizedBox(height: 4),
                   Text(
                     mapState.selectedAddress!,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Colors.grey[700],
                         ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   )
-                else
+                ] else
                   Row(
                     children: [
                       const SizedBox(
@@ -306,32 +321,65 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 ),
               ],
               const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: FilledButton(
-                  onPressed: mapState.selectedLocation != null
-                      ? () {
-                          // Confirm
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text("Location Confirmed!"),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
-                      : null,
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: mapState.selectedLocation != null
+                          ? () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      "Directions functionality to be implemented"),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          : null,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        side: BorderSide(color: Theme.of(context).primaryColor),
+                        foregroundColor: Theme.of(context).primaryColor,
+                      ),
+                      child: const Text(
+                        "Directions",
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
                     ),
-                    backgroundColor: Theme.of(context).primaryColor,
                   ),
-                  child: const Text(
-                    "Confirm Location",
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: mapState.selectedLocation != null
+                          ? () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text("Location Confirmed!"),
+                                  behavior: SnackBarBehavior.floating,
+                                  backgroundColor: Colors.green,
+                                ),
+                              );
+                            }
+                          : null,
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        backgroundColor: Theme.of(context).primaryColor,
+                      ),
+                      child: const Text(
+                        "Confirm",
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -341,81 +389,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   }
 
   void _showSearchModal(BuildContext context, MapViewModel viewModel) {
-    final TextEditingController searchController = TextEditingController();
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SearchScreen(
+          onSearch: (query) {
+            viewModel.searchLocation(query);
+          },
+        ),
+        fullscreenDialog: true,
       ),
-      builder: (context) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom,
-            left: 16,
-            right: 16,
-            top: 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                "Search Location",
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(fontWeight: FontWeight.bold, color: Colors.red),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: searchController,
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: "Enter location name...",
-                  prefixIcon: const Icon(Icons.search, color: Colors.red),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.clear, color: Colors.red),
-                    onPressed: () => searchController.clear(),
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: Colors.grey[100],
-                ),
-                textInputAction: TextInputAction.search,
-                onSubmitted: (value) {
-                  if (value.isNotEmpty) {
-                    Navigator.pop(context);
-                    viewModel.searchLocation(value);
-                  }
-                },
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () {
-                    if (searchController.text.isNotEmpty) {
-                      Navigator.pop(context);
-                      viewModel.searchLocation(searchController.text);
-                    }
-                  },
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text("Search"),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        );
-      },
     );
   }
 

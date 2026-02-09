@@ -18,13 +18,16 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.red,
           primary: Colors.red,
-          secondary: Colors.redAccent,
+          secondary: Colors.orange,
+          surface: Colors.white,
+          background: Colors.white,
+          error: Colors.redAccent,
         ),
         useMaterial3: true,
         scaffoldBackgroundColor: Colors.white,
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          foregroundColor: Colors.red,
           elevation: 0,
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
@@ -59,7 +62,7 @@ class MyApp extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Colors.red, width: 2),
+            borderSide: const BorderSide(color: Colors.orange, width: 2),
           ),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

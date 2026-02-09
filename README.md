@@ -1,23 +1,31 @@
 # Google Maps Demo (Flutter) 🗺️📍
 
 A modern, high-performance Google Maps application built with Flutter & Riverpod.
-Featuring a premium **Red & White** aesthetic, real-time location tracking, and geocoding capabilities.
+Featuring a premium **Red & White** aesthetic, smart search capabilities, and an intuitive user experience.
 
 <p align="center">
   <img src="assets/icon/app_icon.png" width="120" alt="App Icon" />
 </p>
 
-## ✨ Features
+## ✨ Key Features
 
-- **Real-time Location**: Smoothly tracks user location with custom markers.
-- **Geocoding**:
-  - **Reverse**: Converts coordinates to readable Thai addresses.
-  - **Forward**: Search for locations by name (e.g., "Siam Paragon").
-- **Smart UI**:
-  - **Debouncing**: Optimizes API usage by delaying search requests.
-  - **Glassmorphic Design**: Modern, clean, and responsive interface.
-  - **Red & White Theme**: Professional color scheme.
-- **Security**: API Keys are secured using `key.properties` and `.xcconfig`.
+### 📍 Intelligent Map Interaction
+
+- **Smart Zoom**: The map intelligently manages zoom levels. Tapping preserves your current view, while searching zooms in (Level 17) to show details.
+- **Real-time Location**: Smoothly tracks user location with custom markers and camera animations.
+- **Place Names**: displays specific place names (e.g., "Central World") instead of just generic addresses.
+
+### 🔍 Advanced Search
+
+- **Full-Screen Search**: A dedicated search experience with instant results.
+- **Recent History**: Remembers your last 10 searches, persisting them even after you close the app.
+- **Thailand Optimization**: Search results are biased towards Thailand for better local relevance.
+
+### 🎨 Premium UI/UX
+
+- **Red & White Theme**: A professional, clean color scheme used throughout the app.
+- **Glassmorphic Design**: Modern bottom sheets and overlays.
+- **Dynamic Bottom Panel**: improved information display with "Get Directions" and "Confirm" actions.
 
 ## 🛠️ Tech Stack
 
@@ -25,6 +33,7 @@ Featuring a premium **Red & White** aesthetic, real-time location tracking, and 
 - **State Management**: Flutter Riverpod
 - **Maps**: `google_maps_flutter`
 - **Location**: `location`, `geocoding`
+- **Storage**: `shared_preferences` (for search history)
 - **Architecture**: MVVM (Model-View-ViewModel)
 
 ## 🚀 Getting Started
